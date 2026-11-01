@@ -24,9 +24,57 @@ function getNickname(){return (localStorage.getItem(nicknameKey())||'').trim()}
 
 function showLoading(on=true,msg='Loading My Budget…'){$('loading').classList.toggle('hidden',!on);if(msg)$('loading').textContent=msg}function setAuthGate(isAuthenticated){document.body.classList.toggle('authenticated',Boolean(isAuthenticated));$('app').classList.toggle('hidden',!isAuthenticated);$('auth').classList.toggle('hidden',Boolean(isAuthenticated));$('loading').classList.add('hidden')}
 function notice(msg,type='notice',target='authNotice'){const e=$(target);if(!e)return;e.className='notice '+type;e.textContent=msg;e.classList.remove('hidden')}
-function initClient(){const c=cfg();if(!c.url||!c.key||!window.supabase)return false;try{sb=window.supabase.createClient(c.url.replace(/\/$/,''),c.key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storage:window.localStorage}});return true}catch{return false}}
+/* ---- Connection helpers: clean up pasted URL/key, test the connection, explain failures ---- */
+function mbCleanUrl(raw){
+  let u=String(raw||'').trim().replace(/[\s"'`]+/g,'');
+  if(!u)return '';
+  const dash=u.match(/supabase\.com\/dashboard\/project\/([a-z0-9]+)/i);
+  if(dash)return 'https://'+dash[1].toLowerCase()+'.supabase.co';
+  if(/^[a-z0-9]{15,25}$/i.test(u))return 'https://'+u.toLowerCase()+'.supabase.co';
+  if(!/^https?:\/\//i.test(u))u='https://'+u;
+  try{const x=new URL(u);return x.origin}catch{return u.replace(/\/+$/,'')}
+}
+function mbCleanKey(raw){return String(raw||'').trim().replace(/[\s"'`]+/g,'')}
+function mbHost(){try{return new URL(cfg().url).host}catch{return cfg().url||'your Supabase project'}}
+function mbNetworkMessage(host){
+  return 'Could not reach '+host+'. This is a connection problem, not a wrong password. Check: (1) Project URL is exactly the one in Supabase > Project Settings > API (https://<project-ref>.supabase.co, nothing after .supabase.co); (2) the project is not paused (free projects pause after inactivity: open the Supabase dashboard and click Restore); (3) you are online and no VPN, ad-blocker, private DNS or content blocker is blocking *.supabase.co; (4) the page is opened from http://127.0.0.1 / https, not as a file.'
+}
+function mbIsNetworkError(e){
+  const m=String(e?.message||e||'');
+  return /load failed|failed to fetch|networkerror|network request failed|fetch failed|aborted|AuthRetryableFetchError|ERR_NAME_NOT_RESOLVED/i.test(m)||e?.name==='AuthRetryableFetchError'||e?.name==='AbortError'||e?.status===0;
+}
+function authErrorMessage(e){
+  const m=String(e?.message||e||'');
+  if(mbIsNetworkError(e))return mbNetworkMessage(mbHost());
+  if(/invalid login credentials/i.test(m))return 'Wrong email or password. If you have not created an account in THIS Supabase project yet, tap Create account first.';
+  if(/email not confirmed/i.test(m))return 'Your email is not confirmed yet. Open the confirmation email from Supabase, then sign in.';
+  if(/invalid api key|apikey/i.test(m))return 'Supabase rejected the key. Paste the Publishable (anon) key from Project Settings > API.';
+  return m||'Authentication failed.';
+}
+async function mbTestSupabase(url,key){
+  const host=(()=>{try{return new URL(url).host}catch{return url}})();
+  const ctrl=new AbortController(),t=setTimeout(()=>ctrl.abort(),12000);
+  try{
+    const r=await fetch(url+'/auth/v1/settings',{headers:{apikey:key},signal:ctrl.signal});
+    if(r.status===401||r.status===403)return {ok:false,msg:'Reached '+host+', but Supabase rejected the key. Paste the Publishable (anon) key from Project Settings > API. Never use the service-role/secret key.'};
+    if(r.status===404)return {ok:false,msg:'Reached '+host+', but it is not a Supabase project URL. Use https://<project-ref>.supabase.co from Project Settings > API.'};
+    if(!r.ok)return {ok:false,msg:'Reached '+host+' but it answered HTTP '+r.status+'. If the project was paused, restore it in the Supabase dashboard and retry.'};
+    return {ok:true};
+  }catch(e){
+    return {ok:false,network:true,msg:mbNetworkMessage(host)};
+  }finally{clearTimeout(t)}
+}
+function initClient(){
+  const c=cfg();
+  const url=mbCleanUrl(c.url),key=mbCleanKey(c.key);
+  if(!url||!key)return false;
+  // Self-heal a previously saved URL/key that had spaces, a path, or no https://
+  if(url!==c.url||key!==c.key){try{localStorage.setItem(KEY,JSON.stringify({url,key}))}catch{}}
+  if(!window.supabase)return false;
+  try{sb=window.supabase.createClient(url,key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storage:window.localStorage}});return true}catch(e){console.error('createClient failed:',e);return false}
+}
 async function requestPasswordReset(){
-  if(!sb){openConfig();return}
+  if(!sb){if(!initClient()){openConfig();return}}
   const email=$('email')?.value.trim()||'';
   if(!email){notice('Enter your email address first, then click Forgot password.','error');$('email')?.focus();return}
   try{
@@ -42,7 +90,21 @@ function openResetPassword(){
 }
 function isRecoveryRedirect(){const h=String(location.hash||'');const q=String(location.search||'');return /(?:^|[&#?])type=recovery(?:[&#]|$)/i.test(h)||/(?:^|[&#?])access_token=[^&#]+/i.test(h)&&/(?:^|[&#?])type=recovery(?:[&#]|$)/i.test(h)||/type=recovery/i.test(q)}
 function openRecoveryOnce(){if(recoveryHandled)return;recoveryHandled=true;setTimeout(()=>{if(sb&&user)openResetPassword()},50)}
-function openConfig(){openModalRaw(`<h2>Supabase connection</h2><p class="sub">Use Project URL + Publishable key. Never use a service-role/secret key in a browser app.</p><form id="configForm"><label>Project URL</label><input id="cfgUrl" type="url" required placeholder="https://xxxx.supabase.co" value="${esc(cfg().url||'')}"><label>Publishable key</label><input id="cfgKey" type="password" required placeholder="sb_publishable_..." value="${esc(cfg().key||'')}"><button class="primary">Save & connect</button></form>`);$('configForm').onsubmit=async e=>{e.preventDefault();localStorage.setItem(KEY,JSON.stringify({url:$('cfgUrl').value.trim().replace(/\/$/,''),key:$('cfgKey').value.trim()}));closeModal();await boot()}}
+function openConfig(){openModalRaw(`<h2>Supabase connection</h2><p class="sub">Use Project URL + Publishable key from Supabase &gt; Project Settings &gt; API. Never use a service-role/secret key in a browser app.</p><div id="cfgNotice" class="notice hidden"></div><form id="cfgForm"><label>Project URL</label><input id="cfgUrl" type="text" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" required placeholder="https://xxxx.supabase.co" value="${esc(cfg().url||'')}"><label>Publishable key</label><input id="cfgKey" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" required placeholder="sb_publishable_... or eyJ..." value="${esc(cfg().key||'')}"><button class="primary" id="cfgSave">Test &amp; connect</button></form>`);
+  let forced=false;
+  $('cfgForm').onsubmit=async e=>{e.preventDefault();
+    const url=mbCleanUrl($('cfgUrl').value),key=mbCleanKey($('cfgKey').value),n=$('cfgNotice'),btn=$('cfgSave');
+    $('cfgUrl').value=url;
+    if(!forced){
+      btn.disabled=true;btn.textContent='Testing connection…';n.className='notice';n.textContent='Testing '+url+' …';
+      const r=await mbTestSupabase(url,key);
+      btn.disabled=false;
+      if(!r.ok){n.className='notice error';n.textContent=r.msg;btn.textContent='Save anyway';forced=true;return}
+    }
+    localStorage.setItem(KEY,JSON.stringify({url,key}));closeModal();await boot();
+  };
+  ['cfgUrl','cfgKey'].forEach(id=>$(id).addEventListener('input',()=>{forced=false;$('cfgSave').textContent='Test & connect'}));
+}
 function openModalRaw(h){$('modalBody').innerHTML=h;$('modal').classList.add('show')} function closeModal(){$('modal').classList.remove('show')}
 function showPage(p){document.querySelectorAll('.page').forEach(x=>x.classList.remove('active'));$(p).classList.add('active');document.querySelectorAll('.nav button').forEach(x=>x.classList.toggle('active',x.dataset.p===p));if(dataReady)render()}
 const tables=['accounts','categories','transactions','transaction_categories','budgets','people','goals','split_transactions','split_participants','reimbursements','goal_contributions','recurring_transactions','recurring_occurrences','reminders','loans','loan_repayments','money_held'];
@@ -65,7 +127,11 @@ async function boot(){
   const recoveryRedirect=isRecoveryRedirect();
   const bootTimeout=setTimeout(()=>{if(!$('loading').classList.contains('hidden')){showLoading(false);setAuthGate(false);notice('The app could not connect to Supabase. Check your internet connection and try again.','error')}},15000);
   try{
-    if(!initClient()){clearTimeout(bootTimeout);showLoading(false);setAuthGate(false);notice('Connect your Supabase Project URL and Publishable key to start.');return}
+    if(!window.supabase){try{await loadScriptOnce('https://unpkg.com/@supabase/supabase-js@2')}catch(_){}}
+    if(!initClient()){clearTimeout(bootTimeout);showLoading(false);setAuthGate(false);
+      if(!window.supabase)notice('The Supabase library could not be loaded (blocked or offline). Check your internet connection / content blocker and reload the page.','error');
+      else notice('Connect your Supabase Project URL and Publishable key to start (use Supabase connection settings below).');
+      return}
     if(!sb._myBudgetRecoveryListener){
       sb._myBudgetRecoveryListener=true;
       sb.auth.onAuthStateChange((event,session)=>{
@@ -104,7 +170,7 @@ async function boot(){
     clearTimeout(bootTimeout);
     showLoading(false);
     setAuthGate(false);
-    notice(e?.message||'Unable to connect. Check Supabase URL, key, schema and RLS.','error');
+    notice(mbIsNetworkError(e)?mbNetworkMessage(mbHost()):(e?.message||'Unable to connect. Check Supabase URL, key, schema and RLS.'),'error');
   }
 }
 $('toggleAuth').onclick=()=>{authMode=authMode==='signin'?'signup':'signin';$('authSubmit').textContent=authMode==='signin'?'Sign in':'Create account';$('toggleAuth').textContent=authMode==='signin'?'Create account':'Back to sign in';$('authText').textContent=authMode==='signin'?'Sign in to your budget. Your financial data is stored in your Supabase cloud database. Your secure login stays active on this device until you sign out.':'Create your My Budget login. Use an email and password you control.';$('authNotice').classList.add('hidden');$('forgotPassword')?.classList.toggle('hidden',authMode!=='signin')};
@@ -135,7 +201,7 @@ $('authForm').onsubmit=async e=>{
       setAuthGate(true);showLoading(true,'Loading your budget…');
       try{await mbInitialLoad()}catch(err){console.error('Initial data load failed:',err);showLoading(true,'Could not load your budget data. Retrying…');setTimeout(()=>{if(user&&sb&&!dataReady)boot()},1200)}
     }
-  }catch(e){notice(e?.message||'Authentication failed.','error')}
+  }catch(e){console.error('Auth error:',e);notice(authErrorMessage(e),'error')}
   finally{$('authSubmit').disabled=false}
 };
 async function signOut(){try{await sb.auth.signOut()}finally{location.reload()}}
