@@ -4575,21 +4575,35 @@ exportPDF=exportPDFPlus;
     const prev=new Date(date+'T00:00:00Z');prev.setUTCDate(prev.getUTCDate()-1);
     const prior=prev.toISOString().slice(0,10);
     let balance=accountBalanceAt(a,prior);
-    const keyOf=x=>String(x.created_at||x.transaction_date||'').replace(' ','T');
+    const keyOf=x=>String(x.created_at||x.updated_at||'').replace(' ','T') || String(x.transaction_date||x.loan_date||x.repayment_date||x.received_date||'')+'T00:00:00';
+    const events=[];
+    (state.transactions||[]).filter(x=>String(x.transaction_date||'').slice(0,10)===date).forEach(x=>events.push({kind:'tx',row:x,key:keyOf(x)}));
+    (state.loans||[]).filter(x=>String(x.loan_date||'').slice(0,10)===date&&String(x.account_id)===String(a.id)).forEach(x=>events.push({kind:'loan',row:x,key:keyOf(x)}));
+    (state.loan_repayments||[]).filter(x=>String(x.repayment_date||'').slice(0,10)===date&&String(x.account_id)===String(a.id)).forEach(x=>events.push({kind:'loan_repayment',row:x,key:keyOf(x)}));
+    (state.money_held||[]).filter(x=>String(x.received_date||'').slice(0,10)===date&&String(x.account_id)===String(a.id)).forEach(x=>events.push({kind:'money_held',row:x,key:keyOf(x)}));
+    events.sort((x,y)=>x.key.localeCompare(y.key)||String(x.row.id).localeCompare(String(y.row.id)));
     const targetKey=keyOf(t);
-    const sameDay=(state.transactions||[]).filter(x=>String(x.transaction_date||'').slice(0,10)===date)
-      .slice().sort((x,y)=>keyOf(x).localeCompare(keyOf(y))||String(x.id).localeCompare(String(y.id)));
-    for(const x of sameDay){
-      const rows=(state.transaction_accounts||[]).filter(r=>String(r.transaction_id)===String(x.id));
-      const allocated=rows.filter(r=>String(r.account_id)===String(a.id)).reduce((sum,r)=>sum+n(r.amount),0);
-      const used=allocated||(String(x.account_id)===String(a.id)?n(x.amount):0);
-      if(x.type==='transfer'){
-        if(String(x.account_id)===String(a.id))balance-=n(x.amount);
-        if(String(x.to_account_id)===String(a.id))balance+=n(x.amount);
-      }else if(x.type==='income')balance+=used;
-      else if(x.type==='expense'||x.type==='split')balance-=used;
-      else if(x.type==='reimbursement')balance+=mbOut(x)?-used:used;
-      if(String(x.id)===String(t.id))break;
+    for(const ev of events){
+      const x=ev.row;
+      if(ev.kind==='tx'){
+        const rows=(state.transaction_accounts||[]).filter(r=>String(r.transaction_id)===String(x.id));
+        const allocated=rows.filter(r=>String(r.account_id)===String(a.id)).reduce((sum,r)=>sum+n(r.amount),0);
+        const used=allocated||(String(x.account_id)===String(a.id)?n(x.amount):0);
+        if(x.type==='transfer'){
+          if(String(x.account_id)===String(a.id))balance-=n(x.amount);
+          if(String(x.to_account_id)===String(a.id))balance+=n(x.amount);
+        }else if(x.type==='income')balance+=used;
+        else if(x.type==='expense'||x.type==='split')balance-=used;
+        else if(x.type==='reimbursement')balance+=mbOut(x)?-used:used;
+      }else if(ev.kind==='loan'){
+        balance+=x.direction==='borrow'?n(x.amount):-n(x.amount);
+      }else if(ev.kind==='loan_repayment'){
+        balance+=x.direction==='received'?n(x.amount):-n(x.amount);
+      }else if(ev.kind==='money_held'){
+        balance+=Math.max(0,n(x.amount)-n(x.settled_amount));
+      }
+      if(ev.kind==='tx'&&String(x.id)===String(t.id))break;
+      if(ev.key>targetKey)break;
     }
     return balance;
   }
