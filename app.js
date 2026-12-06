@@ -4495,7 +4495,10 @@ exportPDF=exportPDFPlus;
     arr.forEach(b=>{const c=b.category_id?state.categories.find(x=>x.id===b.category_id):null,root=c?rootCategory(c):null,id=root?.id||'__uncategorized__';if(!groups.has(id))groups.set(id,{root,items:[]});groups.get(id).items.push(b)});
     const html=[...groups.values()].map(g=>`<div class="budget-parent-group"><div class="budget-parent-heading"><b>${g.root?`${esc(g.root.icon||'🏷️')} ${esc(g.root.name)}`:'Uncategorized'}</b><span class="badge">${g.items.length}</span></div><div class="budget-sub-list">${g.items.map(b=>{
       const q=budgetStatus(b),over=Math.max(0,n(q.used)-n(b.amount));
-      return `<div class="mb-budget-sub">${budgetHTML(b)}<div class="sub ${over>0?'red':'green'}" style="text-align:right;margin:-5px 8px 10px">Overbudget amount: <b>${money(over)}</b></div></div>`;
+      const holder=document.createElement('div');holder.innerHTML=budgetHTML(b);
+      const amounts=holder.querySelector('.budget-amounts');
+      if(amounts){const tile=document.createElement('span');tile.className='budget-amount budget-over';tile.innerHTML=`Overbudget <b>${money(over)}</b>`;amounts.appendChild(tile)}
+      return `<div class="mb-budget-sub">${holder.innerHTML}</div>`;
     }).join('')}</div></div>`).join('');
     list.innerHTML=monthUI+html;
   };
@@ -4553,11 +4556,14 @@ exportPDF=exportPDFPlus;
     if(!t||!html)return html;
     const details=t.type==='transfer'
       ? `Transfer: ${esc(accountName(t.account_id))} → ${esc(accountName(t.to_account_id))} · ${t.transfer_purpose==='savings'?'Savings':'Transfer'}`
-      : (t.account_id?`Account balance on transaction date: ${money(balanceAfter(t,t.account_id))}`:'');
+      : '';
     if(t.type==='transfer'){
-      html=html.replace(/<div class="sub">([^<]*?)<\/div>/,`<div class="sub">$1</div><div class="sub">${details}</div><div class="sub">From balance: ${money(balanceAfter(t,t.account_id))} · To balance: ${money(balanceAfter(t,t.to_account_id))}</div>`);
-    }else if(details){
-      html=html.replace('</div></div><div class="tx-right"',`</div><div class="sub">${details}</div></div><div class="tx-right"`);
+      html=html.replace(/<div class="sub">([^<]*?)<\/div>/,`<div class="sub">$1</div><div class="sub">${details}</div>`);
+    }
+    const balance=t.account_id?balanceAfter(t,t.account_id):null;
+    if(balance!==null&&Number.isFinite(Number(balance))){
+      html=html.replace(/(<div class="action-row">[\s\S]*?<\/div>)(<\/div>\s*<\/div>\s*<\/div>)/,
+        `$1<div class="tx-balance">Balance: ${money(balance)}</div>$2`);
     }
     return html;
   };
