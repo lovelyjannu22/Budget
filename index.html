@@ -26,6 +26,11 @@ button{color:var(--ink)}body.dark .theme-row button,body.dark .secondary,body.da
 
 body:not(.authenticated) .nav{display:none !important;}
 body.authenticated #auth{display:none !important;}
+
+.tx-balance{display:block;margin-top:7px;font-size:12px;line-height:1.35;color:var(--muted);font-weight:650;white-space:nowrap}
+.tx-right .action-row{display:flex;justify-content:flex-end;gap:6px}
+@media(max-width:520px){.tx-balance{font-size:11px}}
+
 </style>
 
 <style>

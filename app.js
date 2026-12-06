@@ -4562,7 +4562,9 @@ exportPDF=exportPDFPlus;
     }
     const balance=t.account_id?balanceAfter(t,t.account_id):null;
     if(balance!==null&&Number.isFinite(Number(balance))){
-      html=html.replace(/(<div class="action-row">[\s\S]*?<\/div>)(<\/div>\s*<\/div>\s*<\/div>)/,
+      // The transaction row closes tx-right and the outer row immediately after action-row.
+      // Place the actual post-transaction account balance inside tx-right, beneath Edit/Delete.
+      html=html.replace(/(<div class="action-row">[\s\S]*?<\/div>)(\s*<\/div>\s*<\/div>)/,
         `$1<div class="tx-balance">Balance: ${money(balance)}</div>$2`);
     }
     return html;
