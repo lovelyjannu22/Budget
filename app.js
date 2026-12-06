@@ -947,7 +947,7 @@ const MB_saveModalBeforePlus=saveModal;
 saveModal=async function(type,data,f){
   if(type==='budget'){
     const x=Object.fromEntries(new FormData(f).entries());checkBudgetDuplicate(x,data);
-    const now=todayDate();let row={name:x.name,category_id:x.category_id||null,subcategory_id:x.subcategory_id||null,amount:Number(x.amount),period:x.period,year:now.getFullYear(),month:x.period==='monthly'?now.getMonth()+1:null,start_date:null,end_date:null,notes:x.notes||null};
+    const now=todayDate(),chosenMonth=/^\d{4}-\d{2}$/.test(x.budget_month||'')?x.budget_month:localDate(now).slice(0,7);let row={name:x.name,category_id:x.category_id||null,subcategory_id:x.subcategory_id||null,amount:Number(x.amount),period:x.period,year:x.period==='monthly'?Number(chosenMonth.slice(0,4)):now.getFullYear(),month:x.period==='monthly'?Number(chosenMonth.slice(5,7)):null,start_date:null,end_date:null,notes:x.notes||null};
     if(x.period==='weekly'){const day=now.getDay()||7,st=new Date(now);st.setDate(st.getDate()-day+1);const en=new Date(st);en.setDate(en.getDate()+6);row.year=st.getFullYear();row.month=null;row.start_date=localDate(st);row.end_date=localDate(en)}
     if(data)await update('budgets',data.id,row);else await insert('budgets',row);return;
   }
@@ -4412,4 +4412,166 @@ exportPDF=exportPDFPlus;
     }
     return result;
   };
+})();
+
+
+
+/* ===== December 2026 update: monthly account/budget views, transfer purpose and ledger balances ===== */
+(function(){
+  const todayKey=()=>today();
+  const monthKey=(v)=>/^\d{4}-\d{2}$/.test(String(v||''))?String(v):todayKey().slice(0,7);
+  const monthRange=(m)=>{m=monthKey(m);const [y,mo]=m.split('-').map(Number);return [`${m}-01`,`${m}-${String(new Date(y,mo,0).getDate()).padStart(2,'0')}`]};
+  const monthLabel=(m)=>{const [y,mo]=monthKey(m).split('-').map(Number);return new Intl.DateTimeFormat('en-IN',{month:'long',year:'numeric'}).format(new Date(y,mo-1,1))};
+  let accountMonth=monthKey(todayKey().slice(0,7));
+  let budgetMonth=monthKey(todayKey().slice(0,7));
+  let activeTransferPurpose='transfer';
+  const n=v=>Number(v||0);
+  const inMonth=(d,m)=>{const [a,z]=monthRange(m),k=String(d||'').slice(0,10);return k>=a&&k<=z};
+  function accountBalanceAt(a,endDate){
+    let b=n(a.opening_balance);
+    (state.transactions||[]).filter(t=>String(t.transaction_date||'').slice(0,10)<=endDate).forEach(t=>{
+      const amount=n(t.amount);
+      if(t.type==='transfer'){if(t.account_id===a.id)b-=amount;if(t.to_account_id===a.id)b+=amount}
+      else{
+        const rows=(state.transaction_accounts||[]).filter(x=>x.transaction_id===t.id);
+        const alloc=rows.filter(x=>x.account_id===a.id).reduce((s,x)=>s+n(x.amount),0);
+        const used=alloc||(t.account_id===a.id?amount:0);
+        if(t.type==='income')b+=used;
+        if(t.type==='reimbursement')b+=mbOut(t)?-used:used;
+        if(t.type==='expense'||t.type==='split')b-=used;
+      }
+    });
+    (state.loans||[]).filter(l=>String(l.loan_date||'').slice(0,10)<=endDate&&l.account_id===a.id).forEach(l=>b+=l.direction==='borrow'?n(l.amount):-n(l.amount));
+    (state.loan_repayments||[]).filter(r=>String(r.repayment_date||'').slice(0,10)<=endDate&&r.account_id===a.id).forEach(r=>b+=r.direction==='received'?n(r.amount):-n(r.amount));
+    (state.money_held||[]).filter(h=>String(h.received_date||'').slice(0,10)<=endDate&&h.account_id===a.id).forEach(h=>b+=Math.max(0,n(h.amount)-n(h.settled_amount)));
+    return b;
+  }
+  function monthSelector(id,value,handler){
+    return `<label class="mb-month-filter-label" for="${id}">Select month</label><input class="mb-month-filter" id="${id}" type="month" value="${esc(value)}" onchange="${handler}(this.value)">`;
+  }
+  window.mbSetAccountMonth=function(v){accountMonth=monthKey(v);renderAccounts()};
+  window.mbSetBudgetMonth=function(v){budgetMonth=monthKey(v);renderBudgets()};
+  window.renderAccounts=function(){
+    const [start,end]=monthRange(accountMonth);
+    const list=mbOrdered(state.accounts,'accounts');
+    $('accountList').innerHTML=monthSelector('accountMonthFilter',accountMonth,'mbSetAccountMonth')+
+      `<div class="sub mb-month-caption">${esc(monthLabel(accountMonth))} · Monthly account activity and closing balance</div>`+
+      (list.map(a=>{
+        const tx=(state.transactions||[]).filter(t=>inMonth(t.transaction_date,accountMonth));
+        const income=tx.filter(t=>t.type==='income'&&t.account_id===a.id).reduce((s,t)=>s+n(t.amount),0);
+        const spent=tx.filter(t=>(t.type==='expense'||t.type==='split')&&t.account_id===a.id).reduce((s,t)=>s+n(t.amount),0);
+        const saved=tx.filter(t=>t.type==='transfer'&&t.to_account_id===a.id&&t.transfer_purpose==='savings').reduce((s,t)=>s+n(t.amount),0);
+        const balance=accountBalanceAt(a,end);
+        return `<div class="row mb-user-sort-card" data-sort-id="${esc(a.id)}"><div class="left"><span class="mb-drag-handle" title="Long press and drag">☷</span><div class="bubble">🏦</div><div><div class="name">${esc(a.name)}</div><div class="sub">${esc(a.type)} · ${esc(a.currency||'INR')}</div><div class="sub">Income <b class="green">${money(income)}</b> · Spent <b class="red">${money(spent)}</b></div><div class="sub">Saved to this account <b class="purple">${money(saved)}</b></div></div></div><div style="text-align:right"><div class="label">CLOSING BALANCE</div><b>${money(balance)}</b><div style="margin-top:5px"><button class="smallbtn" onclick="editAccount('${a.id}')">✎</button> <button class="smallbtn" onclick="deleteAccount('${a.id}')">🗑</button><span class="mb-sort-nav"><button type="button" class="smallbtn" onclick="mbMoveCard('accounts','${a.id}',-1,'#accountList',renderAccounts)">↑</button><button type="button" class="smallbtn" onclick="mbMoveCard('accounts','${a.id}',1,'#accountList',renderAccounts)">↓</button></span></div></div></div>`;
+      }).join('')||'<div class="empty">Add your first account.</div>');
+    mbBindCardDrag('accounts','#accountList',renderAccounts);
+  };
+  // Monthly budgets are stored as dated records (year + month). Keep every dated record
+  // and only display the selected month's snapshot; never overwrite or delete older rows.
+  const baseBudgetStatus=window.budgetStatus;
+  window.budgetStatus=function(b){
+    if(b&&b.period==='monthly'){
+      const [a,z]=monthRange(budgetMonth);
+      return budgetStatusForRangePlus(b,a,z);
+    }
+    return baseBudgetStatus(b);
+  };
+  const basePeriodRange=window.periodRange;
+  window.periodRange=function(period,b){
+    if(period==='monthly'&&budgetMonth){return monthRange(budgetMonth)}
+    return basePeriodRange(period,b);
+  };
+  window.renderBudgets=function(){
+    const tabs=$('budgetTabs');
+    if(tabs)tabs.innerHTML=['weekly','monthly','yearly'].map(p=>`<button class="${budgetPeriod===p?'active':''}" onclick="budgetPeriod='${p}';renderBudgets()">${p[0].toUpperCase()+p.slice(1)}</button>`).join('');
+    const list=$('budgetList');if(!list)return;
+    const monthUI=budgetPeriod==='monthly'?monthSelector('budgetMonthFilter',budgetMonth,'mbSetBudgetMonth')+`<div class="sub mb-month-caption">${esc(monthLabel(budgetMonth))} · Saved budget snapshot</div>`:'';
+    let arr=(state.budgets||[]).filter(b=>b.period===budgetPeriod);
+    if(budgetPeriod==='monthly')arr=arr.filter(b=>Number(b.year||0)===Number(budgetMonth.slice(0,4))&&Number(b.month||0)===Number(budgetMonth.slice(5,7)));
+    else if(budgetPeriod==='yearly')arr=arr.filter(b=>!b.year||Number(b.year)===Number(todayKey().slice(0,4)));
+    else {const [a,z]=monthRange(todayKey().slice(0,7));arr=arr.filter(b=>{const r=basePeriodRange(b.period,b);return r[0]<=z&&r[1]>=a})}
+    if(!arr.length){list.innerHTML=monthUI+`<div class="empty">No ${budgetPeriod} budget snapshot for ${budgetPeriod==='monthly'?esc(monthLabel(budgetMonth)):'this period'}. Existing months are preserved. Add a budget for this month to create its snapshot.</div>`;return}
+    const groups=new Map();
+    arr.forEach(b=>{const c=b.category_id?state.categories.find(x=>x.id===b.category_id):null,root=c?rootCategory(c):null,id=root?.id||'__uncategorized__';if(!groups.has(id))groups.set(id,{root,items:[]});groups.get(id).items.push(b)});
+    const html=[...groups.values()].map(g=>`<div class="budget-parent-group"><div class="budget-parent-heading"><b>${g.root?`${esc(g.root.icon||'🏷️')} ${esc(g.root.name)}`:'Uncategorized'}</b><span class="badge">${g.items.length}</span></div><div class="budget-sub-list">${g.items.map(b=>{
+      const q=budgetStatus(b),over=Math.max(0,n(q.used)-n(b.amount));
+      return `<div class="mb-budget-sub">${budgetHTML(b)}<div class="sub ${over>0?'red':'green'}" style="text-align:right;margin:-5px 8px 10px">Overbudget amount: <b>${money(over)}</b></div></div>`;
+    }).join('')}</div></div>`).join('');
+    list.innerHTML=monthUI+html;
+  };
+  // Add purpose to transfer form. "Savings" marks money intentionally moved into savings;
+  // ordinary "Transfer" remains an internal account movement.
+  const oldOpen=window.openModal;
+  window.openModal=function(type,data=null){
+    const result=oldOpen.apply(this,arguments);
+    if(type==='budget'){
+      const f=$('f');
+      if(f&&!f.elements.budget_month){
+        const anchor=f.querySelector('button.primary'),wrap=document.createElement('div');
+        const initial=data?.year&&data?.month?`${data.year}-${String(data.month).padStart(2,'0')}`:budgetMonth;
+        wrap.innerHTML=`<label>Budget month</label><input type="month" name="budget_month" value="${esc(initial)}" ${data?.period&&data.period!=='monthly'?'disabled':''}>`;
+        if(anchor)f.insertBefore(wrap,anchor);
+      }
+    }
+    if(type==='transfer'){
+      const f=$('f');if(f&&!f.elements.transfer_purpose){
+        const anchor=f.querySelector('button.primary');
+        const wrap=document.createElement('div');
+        wrap.innerHTML=`<label>Transfer type</label><select name="transfer_purpose"><option value="transfer">Transfer</option><option value="savings">Savings</option></select>`;
+        if(anchor)f.insertBefore(wrap,anchor);
+        f.elements.transfer_purpose.value=data?.transfer_purpose||'transfer';
+      }
+    }
+    return result;
+  };
+  const oldSave=window.saveModal;
+  window.saveModal=async function(type,data,f){
+    if(type==='transfer'){
+      activeTransferPurpose=f?.elements?.transfer_purpose?.value||data?.transfer_purpose||'transfer';
+      try{return await oldSave.apply(this,arguments)}finally{activeTransferPurpose='transfer'}
+    }
+    return oldSave.apply(this,arguments);
+  };
+  const oldInsert=window.insert;
+  window.insert=async function(table,row){
+    if(table==='transactions'&&row?.type==='transfer')row={...row,transfer_purpose:activeTransferPurpose||row.transfer_purpose||'transfer'};
+    return oldInsert.apply(this,[table,row]);
+  };
+  const oldUpdate=window.update;
+  window.update=async function(table,id,row){
+    if(table==='transactions'&&row?.type==='transfer')row={...row,transfer_purpose:activeTransferPurpose||row.transfer_purpose||'transfer'};
+    return oldUpdate.apply(this,[table,id,row]);
+  };
+  function balanceAfter(t,accountId){
+    if(!accountId)return null;
+    const a=state.accounts.find(x=>x.id===accountId);if(!a)return null;
+    return accountBalanceAt(a,String(t.transaction_date||'').slice(0,10));
+  }
+  const oldTxHTML=window.txHTML;
+  window.txHTML=function(t){
+    let html=oldTxHTML.apply(this,arguments);
+    if(!t||!html)return html;
+    const details=t.type==='transfer'
+      ? `Transfer: ${esc(accountName(t.account_id))} → ${esc(accountName(t.to_account_id))} · ${t.transfer_purpose==='savings'?'Savings':'Transfer'}`
+      : (t.account_id?`Account balance on transaction date: ${money(balanceAfter(t,t.account_id))}`:'');
+    if(t.type==='transfer'){
+      html=html.replace(/<div class="sub">([^<]*?)<\/div>/,`<div class="sub">$1</div><div class="sub">${details}</div><div class="sub">From balance: ${money(balanceAfter(t,t.account_id))} · To balance: ${money(balanceAfter(t,t.to_account_id))}</div>`);
+    }else if(details){
+      html=html.replace('</div></div><div class="tx-right"',`</div><div class="sub">${details}</div></div><div class="tx-right"`);
+    }
+    return html;
+  };
+  // Savings transfers are shown in addition to the monthly net (income - spending).
+  const oldRender=window.render;
+  window.render=function(){
+    const r=oldRender.apply(this,arguments);
+    try{
+      const m=monthKey(todayKey().slice(0,7)),[a,z]=monthRange(m);
+      const inc=sumType('income',m),spent=personalSpendingBetween(a,todayKey());
+      const savingsTransfers=(state.transactions||[]).filter(t=>t.type==='transfer'&&t.transfer_purpose==='savings'&&inMonth(t.transaction_date,m)).reduce((s,t)=>s+n(t.amount),0);
+      const el=$('monthSaved');if(el)el.textContent=money(inc-spent+savingsTransfers);
+    }catch(e){console.warn('Monthly savings summary skipped',e)}
+    return r;
+  };
+  window.mbAccountMonth=accountMonth;window.mbBudgetMonth=budgetMonth;
 })();

@@ -6,7 +6,9 @@
 <link rel="manifest" href="manifest.json"><title>My Budget</title>
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
-<script defer src="app.js?v=20260920g"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+<script defer src="app.js?v=20261206a"></script>
 <style>
 :root{--bg:#f7f5fb;--card:#fff;--ink:#1b1822;--muted:#77717e;--line:#e7e1ed;--purple:#7666cf;--purple2:#9a8ee0;--lav:#eeeafd;--blue:#6f98d8;--mint:#59a77e;--mintbg:#e6f4ec;--amber:#d89c45;--amberbg:#fbf0df;--rose:#c9708b;--rosebg:#f9e8ee;--red:#c95d5b;--redbg:#fbeaea;--shadow:0 8px 28px rgba(42,30,60,.07)}
 *{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",sans-serif}body{min-height:100dvh;overflow-x:hidden}button,input,select,textarea{font:inherit}button{cursor:pointer}.hidden{display:none!important}.loading{position:fixed;inset:0;z-index:9999;min-height:100dvh;display:grid;place-items:center;padding:24px;text-align:center;font-size:18px;color:var(--muted);background:var(--bg)}.auth{min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:24px 16px calc(24px + env(safe-area-inset-bottom))}.authbox{width:min(640px,100%);background:var(--card);border:1px solid var(--line);border-radius:28px;padding:28px;box-shadow:var(--shadow)}.authbox h1{font-size:46px;line-height:1.05;margin:16px 0 12px;letter-spacing:-1.4px}.authbox p{font-size:17px;line-height:1.55;color:var(--muted);margin:0 0 18px}.branddot{display:inline-block;width:19px;height:19px;border-radius:50%;background:var(--purple);vertical-align:-3px;margin-right:8px}.authbox .primary{margin-top:18px}.authbox .secondary{margin-top:10px}.auth-forgot{display:block;margin:12px auto 2px;background:none;border:0;padding:4px 8px;color:var(--purple);font-weight:700}.auth-forgot:hover{text-decoration:underline}
@@ -230,6 +232,11 @@ body:not(.authenticated) .nav{display:none}
   #modal form .person-grid .smallbtn{width:36px;min-width:36px;}
   #modal form .mode button{font-size:12px;padding-left:5px;padding-right:5px;}
 }
+</style>
+<style>
+.mb-month-filter{display:block;width:100%;margin:8px 0 5px;padding:11px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font-weight:650}
+.mb-month-filter-label{display:block;margin:10px 2px 0;font-size:12px;font-weight:700;color:var(--muted)}
+.mb-month-caption{margin:2px 3px 12px}
 </style>
 </head>
 <body>

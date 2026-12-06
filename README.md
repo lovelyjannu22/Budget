@@ -83,3 +83,18 @@ For this build, run the included `my_budget_vnext_plus.sql` completely in the se
 - Saving/Updating/Deleting busy overlay has been removed completely.
 
 Budget now groups by parent category and supports independent parent/subcategory ordering; People and other card arrows immediately re-render in the selected order.
+
+
+## December 2026 update — account history, budgets, transfers and exports
+
+- Accounts now default to the current month and can be filtered to another month. Each account shows monthly income, spending, savings transferred into it, and its closing balance at that month end.
+- Transactions show the involved accounts for transfers, the Savings/Transfer purpose, and account balance information after the transaction.
+- Transfers include a purpose field: **Savings** or **Transfer**. Savings transfers are counted in the Home page's monthly Saved figure.
+- Budgets have a month filter (current month by default), retain dated monthly budget records, and show the overbudget amount per category.
+- Excel and PDF libraries are loaded with the app so export actions do not depend on a later dynamic script request.
+
+### Supabase migration required for Savings/Transfer classification
+
+Run `MIGRATION_ADD_TRANSFER_PURPOSE.sql` once in the SQL Editor of your existing Supabase project before using the new transfer classification. It only adds a nullable-compatible classification column with a default of `transfer`; existing transactions are preserved. The complete schema file `my_budget_vnext_plus.sql` also includes this migration for a fresh/test setup.
+
+Historical budget snapshots can only be displayed for months that have a dated budget record (`year` and `month`). The app does not invent or backfill past budget amounts. Account history is calculated from the existing dated transactions.
