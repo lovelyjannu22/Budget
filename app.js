@@ -4792,26 +4792,23 @@ exportPDF=exportPDFPlus;
         if(e)html+=`<div class="sub tx-loan-status"><b>${e.outstanding>.009?'Unsettled':'Settled'}</b>${e.outstanding>.009?` · Outstanding ${money(e.outstanding)}`:''}</div>`;
       }catch(err){}
     }
-    if(t.__bal&&t.__bal.size){
-      const line=[...t.__bal.entries()].map(([id,v])=>`${esc(accountName(id))}: ${money(v)}`).join(' · ');
-      html+=`<div class="sub tx-account-balance"><b>Balance after transaction</b>: ${line}</div>`;
-    }else if(t.__special==='split'||t.type==='split'){
-      html+=`<div class="sub tx-account-balance"><b>Account balance</b>: unchanged (no account used)</div>`;
-    }else if(['loan','loan_repayment','held'].includes(t.__special)){
-      html+=`<div class="sub tx-account-balance"><b>Account balance</b>: not linked to an account</div>`;
-    }
     return html;
   }
 
   const baseTxHTML=window.txHTML;
   window.txHTML=function(t){
     let html=baseTxHTML.apply(this,arguments);
-    if(!t||t.__mbLedger!==true||html.includes('tx-account-balance'))return html;
+    if(!t||t.__mbLedger!==true)return html;
+    // One balance only: remove every balance block added by older layers, then add ours under the action buttons.
+    html=html.replace(/<div class="sub tx-account-balance">[\s\S]*?<\/div>/g,'').replace(/<div class="tx-balance">[\s\S]*?<\/div>/g,'');
     const extra=extraLines(t);
-    if(!extra)return html;
-    // put the extra lines after the Recorded line, before the amount column
-    const i=html.indexOf('</div></div><div class="tx-right"');
-    return i>-1?html.slice(0,i)+extra+html.slice(i):html;
+    if(extra){const i=html.indexOf('</div></div><div class="tx-right"');if(i>-1)html=html.slice(0,i)+extra+html.slice(i)}
+    let bal='';
+    if(t.__bal&&t.__bal.size)bal=[...t.__bal.entries()].map(([id,v])=>`${esc(accountName(id))} balance: ${money(v)}`).join('<br>');
+    else if(t.__special==='split'||t.type==='split')bal='No account balance change';
+    else if(['loan','loan_repayment','held'].includes(t.__special))bal='No bank account linked';
+    if(bal)html=html.replace(/(<div class="action-row">[\s\S]*?<\/div>)/,`$1<div class="tx-balance">${bal}</div>`);
+    return html;
   };
 
   window.renderTransactions=function(){
