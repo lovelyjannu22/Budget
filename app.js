@@ -1626,7 +1626,7 @@ exportPDF=exportPDFPlus;
     state.split_transactions.filter(st=>st.transaction_id&&!baseIds.has(st.transaction_id)).forEach(st=>rows.push({id:st.transaction_id,type:'split',amount:Number(st.total_amount||0),description:st.description||'Split transaction',transaction_date:st.transaction_date||localDate(st.created_at)||today(),account_id:st.account_id||null,created_at:st.created_at,updated_at:st.updated_at,__special:'split',__specialId:st.id}));
     state.loans.forEach(l=>rows.push({id:`loan-${l.id}`,type:'loan',amount:Number(l.amount||0),description:l.direction==='lend'?`Lent to ${personName(l.person_id)}`:`Borrowed from ${personName(l.person_id)}`,transaction_date:l.loan_date||localDate(l.created_at)||today(),account_id:l.account_id||null,created_at:l.created_at,updated_at:l.updated_at,notes:l.notes||'',direction:l.direction,person_id:l.person_id,__special:'loan',__specialId:l.id}));
     state.loan_repayments.forEach(r=>rows.push({id:`loan-repayment-${r.id}`,type:'loan_repayment',amount:Number(r.amount||0),description:r.direction==='received'?`Repayment received from ${personName(r.person_id)}`:`Repayment sent to ${personName(r.person_id)}`,transaction_date:r.repayment_date||localDate(r.created_at)||today(),account_id:r.account_id||null,created_at:r.created_at,updated_at:r.updated_at,notes:r.notes||'',direction:r.direction,person_id:r.person_id,__special:'loan_repayment',__specialId:r.id}));
-    state.money_held.forEach(h=>rows.push({id:`held-${h.id}`,type:'money_held',amount:Number(h.amount||0),description:`Money held for ${personName(h.person_id)}`,transaction_date:h.received_date||localDate(h.created_at)||today(),account_id:h.account_id||null,created_at:h.created_at,updated_at:h.updated_at,notes:h.purpose||h.notes||'',status:h.status,settled_amount:Number(h.settled_amount||0),settled_date:h.settled_date,person_id:h.person_id,__special:'held',__specialId:h.id}));
+    state.money_held.forEach(h=>rows.push({id:`held-${h.id}`,type:'money_held',amount:Number(h.amount||0),description:`Money held for ${personName(h.person_id)}`,transaction_date:h.received_date||localDate(h.created_at)||today(),account_id:h.account_id||null,created_at:h.created_at,updated_at:h.updated_at,notes:h.purpose||h.notes||'',status:h.status,person_id:h.person_id,__special:'held',__specialId:h.id}));
     return rows.sort((a,b)=>recordedMs(b)-recordedMs(a)||String(b.id).localeCompare(String(a.id)));
   }
 
@@ -1701,7 +1701,7 @@ exportPDF=exportPDFPlus;
     state.split_transactions.forEach(st=>{if(!st.transaction_id||ids.has(st.transaction_id))return;rows.push({id:st.transaction_id,type:'split',amount:Number(st.total_amount||0),description:st.description||'Split transaction',transaction_date:st.transaction_date||localDate(st.created_at)||today(),account_id:st.account_id||null,created_at:st.created_at,updated_at:st.updated_at,__special:'split',__specialId:st.id});});
     state.loans.forEach(l=>rows.push({id:'loan-'+l.id,type:'loan',amount:Number(l.amount||0),description:l.direction==='lend'?`Lent to ${personName(l.person_id)}`:`Borrowed from ${personName(l.person_id)}`,transaction_date:l.loan_date||localDate(l.created_at)||today(),account_id:l.account_id||null,created_at:l.created_at,updated_at:l.updated_at,notes:l.notes||'',direction:l.direction,person_id:l.person_id,__special:'loan',__specialId:l.id}));
     state.loan_repayments.forEach(r=>rows.push({id:'loan-repayment-'+r.id,type:'loan_repayment',amount:Number(r.amount||0),description:r.direction==='received'?`Repayment received from ${personName(r.person_id)}`:`Repayment sent to ${personName(r.person_id)}`,transaction_date:r.repayment_date||localDate(r.created_at)||today(),account_id:r.account_id||null,created_at:r.created_at,updated_at:r.updated_at,notes:r.notes||'',direction:r.direction,person_id:r.person_id,__special:'loan_repayment',__specialId:r.id}));
-    state.money_held.forEach(h=>rows.push({id:'held-'+h.id,type:'money_held',amount:Number(h.amount||0),description:`Money held for ${personName(h.person_id)}`,transaction_date:h.received_date||localDate(h.created_at)||today(),account_id:h.account_id||null,created_at:h.created_at,updated_at:h.updated_at,notes:h.purpose||h.notes||'',status:h.status,settled_amount:Number(h.settled_amount||0),settled_date:h.settled_date,person_id:h.person_id,__special:'held',__specialId:h.id}));
+    state.money_held.forEach(h=>rows.push({id:'held-'+h.id,type:'money_held',amount:Number(h.amount||0),description:`Money held for ${personName(h.person_id)}`,transaction_date:h.received_date||localDate(h.created_at)||today(),account_id:h.account_id||null,created_at:h.created_at,updated_at:h.updated_at,notes:h.purpose||h.notes||'',status:h.status,person_id:h.person_id,__special:'held',__specialId:h.id}));
     return rows.sort((a,b)=>{const am=Date.parse(a.created_at||'')||0,bm=Date.parse(b.created_at||'')||0;return bm-am||String(b.id).localeCompare(String(a.id))});
   }
 
@@ -1709,7 +1709,7 @@ exportPDF=exportPDFPlus;
     const n=Number(t.amount||0),out=[];if(!Number.isFinite(n)||!n)return out;
     if(t.__special==='loan'){if(t.account_id)out.push([t.account_id,t.direction==='borrow'?n:-n]);return out;}
     if(t.__special==='loan_repayment'){if(t.account_id)out.push([t.account_id,t.direction==='received'?n:-n]);return out;}
-    if(t.__special==='held'){if(t.account_id)out.push([t.account_id,n]);return out;}
+    if(t.__special==='held'){if(t.account_id)out.push([t.account_id,Math.max(0,n-(Number(t.settled_amount||0)))]);return out;}
     if(t.type==='transfer'){if(t.account_id)out.push([t.account_id,-n]);if(t.to_account_id)out.push([t.to_account_id,n]);return out;}
     const alloc=(state.transaction_accounts||[]).filter(x=>x.transaction_id===t.id&&x.account_id);
     if(alloc.length){const total=alloc.reduce((s,x)=>s+Number(x.amount||0),0)||n;alloc.forEach(x=>{const share=Number(x.amount||0);const sign=(t.type==='income'||(t.type==='reimbursement'&&!mbOut(t)))?1:-1;out.push([x.account_id,sign*(total?share*n/total:0)])});return out;}
@@ -1717,30 +1717,8 @@ exportPDF=exportPDFPlus;
     return out;
   }
   function balanceMap(rows){
-    const running=new Map(state.accounts.map(a=>[String(a.id),Number(a.opening_balance||0)])),result=new Map();
-    const events=[];
-    rows.forEach(t=>{
-      const date=String(t.transaction_date||t.loan_date||t.repayment_date||t.received_date||'').slice(0,10);
-      const stamp=Date.parse(t.created_at||'')||0;
-      events.push({row:t,date,stamp,phase:0});
-      // Money Held is a cash receipt on received_date and a cash outflow when settled.
-      // Keep both movements in the ledger so pending and settled amounts reconcile.
-      if(t.__special==='held'&&Number(t.settled_amount||0)>0){
-        const sd=String(t.settled_date||date).slice(0,10);
-        events.push({row:{...t,id:`${t.id}__settled`,type:'money_held_settlement',amount:Number(t.settled_amount||0),account_id:t.account_id,__special:'held_settlement'},date:sd,stamp:Date.parse(t.updated_at||t.created_at||'')||0,phase:1});
-      }
-    });
-    events.sort((a,b)=>a.date.localeCompare(b.date)||a.stamp-b.stamp||a.phase-b.phase||String(a.row.id).localeCompare(String(b.row.id)));
-    events.forEach(ev=>{
-      const t=ev.row;
-      let effects;
-      if(t.__special==='held_settlement')effects=t.account_id?[[t.account_id,-Number(t.amount||0)]]:[];
-      else effects=ledgerEffects(t);
-      effects.forEach(([id,delta])=>{
-        const key=String(id),next=(running.get(key)||0)+delta;running.set(key,next);
-        if(!result.has(t.id))result.set(t.id,new Map());result.get(t.id).set(key,next);
-      });
-    });
+    const running=new Map(state.accounts.map(a=>[a.id,Number(a.opening_balance||0)])),result=new Map();
+    rows.slice().sort((a,b)=>(Date.parse(a.created_at||'')||0)-(Date.parse(b.created_at||'')||0)||String(a.id).localeCompare(String(b.id))).forEach(t=>ledgerEffects(t).forEach(([id,delta])=>{const next=(running.get(id)||0)+delta;running.set(id,next);if(!result.has(t.id))result.set(t.id,new Map());result.get(t.id).set(id,next)}));
     return result;
   }
 
@@ -2983,10 +2961,9 @@ exportPDF=exportPDFPlus;
     return [];
   }
   function balanceMap(rows){
-    const running=new Map(state.accounts.map(a=>[String(a.id),Number(a.opening_balance||0)])),out=new Map();
-    const dateOf=t=>String(t.transaction_date||t.loan_date||t.repayment_date||t.received_date||'').slice(0,10);
-    rows.slice().sort((a,b)=>dateOf(a).localeCompare(dateOf(b))||recMs(a)-recMs(b)||String(a.id).localeCompare(String(b.id))).forEach(t=>{
-      effects(t).forEach(([id,d])=>{const key=String(id),next=(running.get(key)||0)+d;running.set(key,next);if(!out.has(t.id))out.set(t.id,new Map());out.get(t.id).set(key,next);});
+    const running=new Map(state.accounts.map(a=>[a.id,Number(a.opening_balance||0)])),out=new Map();
+    rows.slice().sort((a,b)=>recMs(a)-recMs(b)||String(a.id).localeCompare(String(b.id))).forEach(t=>{
+      effects(t).forEach(([id,d])=>{const next=(running.get(id)||0)+d;running.set(id,next);if(!out.has(t.id))out.set(t.id,new Map());out.get(t.id).set(id,next);});
     });
     return out;
   }
@@ -3500,9 +3477,6 @@ exportPDF=exportPDFPlus;
     else if(t.__special==='split'){const st=state.split_transactions.find(x=>x.id===t.__specialId);meta=`Split · Paid by ${payerOf(st)==='__me__'?'Me':personName(payerOf(st))} · Your share ${money(st?.my_share||0)}`;}
     else meta=accountAllocationSummary(t);
     const stamp=`<div class="sub timestamp-meta">Recorded: ${esc(fmtDateTime(t.created_at||t.transaction_date))}${t.updated_at?` · Updated: ${esc(fmtDateTime(t.updated_at))}`:''}</div>`;
-    const bm=window.__mbTxBalanceMap?.get(t.id),accountIds=[t.account_id,t.type==='transfer'?t.to_account_id:null].filter(Boolean);
-    const balanceLine=[...new Set(accountIds.map(String))].filter(id=>bm?.has(id)).map(id=>`${esc(accountName(id))} balance: ${money(bm.get(id))}`).join(' · ');
-    const balanceHtml=balanceLine?`<div class="sub tx-account-balance"><b>Balance after transaction:</b> ${balanceLine}</div>`:'';
     const cats=!t.__special?txAllocations(t).map(a=>catName(a.category_id)).filter(Boolean):[];
     let action='';
     if(t.__special==='loan')action=`<button class="smallbtn" onclick="editLoan('${t.__specialId}')">Edit</button><button class="smallbtn dangerbtn" onclick="deleteLoan('${t.__specialId}')">Delete</button>`;
@@ -3511,16 +3485,14 @@ exportPDF=exportPDFPlus;
     else if(t.__special==='held_settlement')action=`<button class="smallbtn" onclick="editMoneyHeld('${t.__specialId}',true)">Edit</button><button class="smallbtn" onclick="toggleMoneyHeld('${t.__specialId}')">Undo</button>`;
     else if(t.__special==='split')action=`<button class="smallbtn" onclick="editSplitSpecial('${t.__specialId}')">Edit</button><button class="smallbtn dangerbtn" onclick="deleteSplitSpecial('${t.__specialId}')">Delete</button>`;
     else action=`<button class="smallbtn" onclick="editTx('${t.id}')">Edit</button><button class="smallbtn dangerbtn" onclick="deleteTx('${t.id}')">Delete</button>`;
-    return `<div class="row transaction-row"><div class="left"><div class="bubble ${cls} mb-tx-icon">${icon}</div><div class="tx-content"><div class="name">${esc(t.description||'(No description)')}</div><div class="sub">${esc(meta)}</div>${t.account_id?`<div class="sub">Account: ${esc(accountName(t.account_id))}</div>`:''}${cats.length?`<div class="sub">Category: ${esc(cats.join(', '))}</div>`:''}${stamp}${balanceHtml}${t.notes?`<div class="sub">${esc(t.notes)}</div>`:''}</div></div><div class="tx-right" style="text-align:right"><b class="${sign==='+'?'green':sign==='−'?'red':''}">${sign}${money(t.amount)}</b><div class="action-row">${action}</div></div></div>`;
+    return `<div class="row transaction-row"><div class="left"><div class="bubble ${cls} mb-tx-icon">${icon}</div><div class="tx-content"><div class="name">${esc(t.description||'(No description)')}</div><div class="sub">${esc(meta)}</div>${t.account_id?`<div class="sub">Account: ${esc(accountName(t.account_id))}</div>`:''}${cats.length?`<div class="sub">Category: ${esc(cats.join(', '))}</div>`:''}${stamp}${t.notes?`<div class="sub">${esc(t.notes)}</div>`:''}</div></div><div class="tx-right" style="text-align:right"><b class="${sign==='+'?'green':sign==='−'?'red':''}">${sign}${money(t.amount)}</b><div class="action-row">${action}</div></div></div>`;
   };
 
   window.renderTransactions=function(){
     const active=mbFilter.type||'All',kind=mbFilter.kind||'all';
     const types=['All','income','expense','transfer','split','reimbursement'];
     $('filters').innerHTML=types.map(x=>`<button class="chip ${kind==='all'&&active===x?'active':''}" onclick="mbFilter.type='${x}';mbFilter.kind='all';renderTransactions()">${x==='All'?'All':x[0].toUpperCase()+x.slice(1)}</button>`).join('')+`<button class="chip ${kind==='held'?'active':''}" onclick="mbFilter.type='All';mbFilter.kind='held';renderTransactions()">Held for others</button><button class="chip ${kind==='lendborrow'?'active':''}" onclick="mbFilter.type='All';mbFilter.kind='lendborrow';renderTransactions()">Lend / Borrow</button><button class="chip filter-button" onclick="openTransactionFilters()">⚙ Filters</button><button class="chip" onclick="clearAllTransactionFilters()">Clear filters</button>`;
-    const allRows=finalRows();
-    window.__mbTxBalanceMap=balanceMap(allRows);
-    let arr=allRows;
+    let arr=finalRows();
     if(kind==='held')arr=arr.filter(t=>t.__special==='held'||t.__special==='held_settlement');
     else if(kind==='lendborrow')arr=arr.filter(t=>t.__special==='loan'||t.__special==='loan_repayment');
     else if(kind==='recurring')arr=arr.filter(t=>!t.__special&&!!t.recurring_id);
