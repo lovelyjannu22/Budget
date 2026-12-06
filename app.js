@@ -879,7 +879,7 @@ function renderTransactionsPlus(){
   if(mbFilter.to)arr=arr.filter(t=>String(t.transaction_date)<=mbFilter.to);
   if(mbFilter.category)arr=arr.filter(t=>txAllocations(t).some(x=>{const c=state.categories.find(c=>c.id===x.category_id);return x.category_id===mbFilter.category||rootCategory(c)?.id===mbFilter.category}));
   if(mbFilter.subcategory)arr=arr.filter(t=>txAllocations(t).some(x=>x.category_id===mbFilter.subcategory));
-  if(mbFilter.account)arr=arr.filter(t=>t.account_id===mbFilter.account);
+  if(mbFilter.account)arr=arr.filter(t=>String(t.account_id)===String(mbFilter.account)||(t.type==='transfer'&&String(t.to_account_id)===String(mbFilter.account)));
   if(mbFilter.person)arr=arr.filter(t=>t.person_id===mbFilter.person||state.split_participants.some(x=>x.person_id===mbFilter.person&&state.split_transactions.some(st=>st.id===x.split_transaction_id&&st.transaction_id===t.id)));
   if(mbFilter.description)arr=arr.filter(t=>String(t.description||t.notes||'').toLowerCase().includes(mbFilter.description.toLowerCase()));
   if(mbFilter.kind==='recurring')arr=arr.filter(t=>t.recurring_id);
@@ -4547,8 +4547,29 @@ exportPDF=exportPDFPlus;
   };
   function balanceAfter(t,accountId){
     if(!accountId)return null;
-    const a=state.accounts.find(x=>x.id===accountId);if(!a)return null;
-    return accountBalanceAt(a,String(t.transaction_date||'').slice(0,10));
+    const a=state.accounts.find(x=>String(x.id)===String(accountId));if(!a)return null;
+    const date=String(t.transaction_date||'').slice(0,10);
+    if(!date)return null;
+    const prev=new Date(date+'T00:00:00Z');prev.setUTCDate(prev.getUTCDate()-1);
+    const prior=prev.toISOString().slice(0,10);
+    let balance=accountBalanceAt(a,prior);
+    const keyOf=x=>String(x.created_at||x.transaction_date||'').replace(' ','T');
+    const targetKey=keyOf(t);
+    const sameDay=(state.transactions||[]).filter(x=>String(x.transaction_date||'').slice(0,10)===date)
+      .slice().sort((x,y)=>keyOf(x).localeCompare(keyOf(y))||String(x.id).localeCompare(String(y.id)));
+    for(const x of sameDay){
+      const rows=(state.transaction_accounts||[]).filter(r=>String(r.transaction_id)===String(x.id));
+      const allocated=rows.filter(r=>String(r.account_id)===String(a.id)).reduce((sum,r)=>sum+n(r.amount),0);
+      const used=allocated||(String(x.account_id)===String(a.id)?n(x.amount):0);
+      if(x.type==='transfer'){
+        if(String(x.account_id)===String(a.id))balance-=n(x.amount);
+        if(String(x.to_account_id)===String(a.id))balance+=n(x.amount);
+      }else if(x.type==='income')balance+=used;
+      else if(x.type==='expense'||x.type==='split')balance-=used;
+      else if(x.type==='reimbursement')balance+=mbOut(x)?-used:used;
+      if(String(x.id)===String(t.id))break;
+    }
+    return balance;
   }
   const oldTxHTML=window.txHTML;
   window.txHTML=function(t){
@@ -4561,9 +4582,11 @@ exportPDF=exportPDFPlus;
       html=html.replace(/<div class="sub">([^<]*?)<\/div>/,`<div class="sub">$1</div><div class="sub">${details}</div>`);
     }
     const balance=t.account_id?balanceAfter(t,t.account_id):null;
-    if(balance!==null&&Number.isFinite(Number(balance))){
-      // The transaction row closes tx-right and the outer row immediately after action-row.
-      // Place the actual post-transaction account balance inside tx-right, beneath Edit/Delete.
+    const balanceTo=t.type==='transfer'&&t.to_account_id?balanceAfter(t,t.to_account_id):null;
+    if(t.type==='transfer'&&balance!==null&&balanceTo!==null){
+      html=html.replace(/(<div class="action-row">[\s\S]*?<\/div>)(\s*<\/div>\s*<\/div>)/,
+        `$1<div class="tx-balance">From balance: ${money(balance)}<br>To balance: ${money(balanceTo)}</div>$2`);
+    }else if(balance!==null&&Number.isFinite(Number(balance))){
       html=html.replace(/(<div class="action-row">[\s\S]*?<\/div>)(\s*<\/div>\s*<\/div>)/,
         `$1<div class="tx-balance">Balance: ${money(balance)}</div>$2`);
     }
